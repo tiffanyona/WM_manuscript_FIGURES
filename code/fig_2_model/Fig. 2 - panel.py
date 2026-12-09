@@ -14,6 +14,8 @@ COLORRIGHT = '#FF8D3F'
 
 import warnings
 import matplotlib.pyplot as plt
+# SVG export: keep text as editable text and use unique ids so panels paste cleanly into other SVGs
+plt.rcParams['svg.fonttype'] = 'none'; plt.rcParams['svg.hashsalt'] = 'fig2_model'
 import matplotlib.gridspec as gridspec
 import os
 import pandas as pd
@@ -52,10 +54,26 @@ sns.set_context('paper', rc={'axes.labelsize': 7,
                             'xlabel.labelpad': -10})
 
 # Shared color palette for DW models (used in panels b/c and e)
-DW_COLORS  = ['lightgrey', '#b8b8d1', '#2d2d7a',  "#6b6b6b"]
-DW_MODELS  = ['9', '12', '11', '10']
+DW_COLORS  = ['lightgrey', '#b8b8d1', '#2d2d7a',  "#6b6b6b"]   # DW, DW-L, DW-B, DW-M (DW and DW-L flipped again)
+DW_MODELS  = ['12', '9', '11', '10']   # file ids: 12 = DW (RB flat at 0.5), 9 = DW-L (RB falls with delay), 11 = DW-B, 10 = DW-M
 DW_LABELS  = ['DW', 'DW-L', 'DW-B', 'DW-M']
 DW_HEIGHT = [0.46, 0.56, 0.63, 0.75]  # approximate y from target image
+
+# Violin style as in Fig. 1: thin dark box inside a semi-transparent violin, white dot for the mean
+BOXPROPS = dict(zorder=4, linewidth=0, edgecolor='none', facecolor='#262626')
+MEANPROPS = dict(marker='o', markerfacecolor='white', markeredgecolor='none', markersize=1.9, zorder=6)
+BOXKW = dict(width=0.1, showcaps=False, showfliers=False, showmeans=True, meanprops=MEANPROPS, boxprops=BOXPROPS,
+             whiskerprops=dict(zorder=4, linewidth=0.8, color='#262626'), medianprops=dict(linewidth=0))
+VIOLIN_ALPHA_GREEN = 0.3   # green violins slightly less transparent
+MARKER_S = 7              # marker size for panels k-p (same for all violins)
+
+# Mice: the Fig. 1 list (36) without N02 and N04 (not in the Fig. 2 tables) -> 34
+_ll = pd.read_csv(path + 'panel_e_per_trial_log_likelihood_HMM_vs_DW_models.csv', index_col=0)
+_fig1 = pd.read_csv(str(DATA_DIR / 'fig_1_behavior' / 'panels_a-h_behavior_all_trials_36_animals.csv'),
+                    usecols=['subject'])['subject'].unique()
+INCLUDED = {f'{a}_10' for a in _fig1 if a not in ('N02', 'N04')}
+assert INCLUDED <= set(_ll.subject), sorted(INCLUDED - set(_ll.subject))
+print(f'Fig. 2: {len(INCLUDED)} animals')
 
 fig = plt.figure(figsize=(17*cm, 21*cm))
 gs = gridspec.GridSpec(nrows=5, ncols=8, figure=fig)
@@ -102,15 +120,18 @@ fig.text(0.75, 0.22, 'r', fontsize=10, fontweight='bold', va='top')
 threshold = 0.5
 groupings = ['subject', 'delays', 'state']
 
-file = 'panels_fg_ij_behavior_all_trials_with_HMM_state_posteriors'
+# Original files lack C37_10 and N25_10; the new ones add them (E:/HMM_mice/real jsons)
+# file = 'panels_fg_ij_behavior_all_trials_with_HMM_state_posteriors'
+file = 'panels_fg_ij_behavior_all_trials_with_HMM_state_posteriors_plus_C37_N25'
 df = pd.read_csv(path + file + '.csv', low_memory=False)
 df['WM_roll'] = compute_window_centered(df, 3, 'WM')
 df['state']   = np.where(df.WM_roll > threshold, 1, 0)
 
-file = 'panels_ij_HMM_model_simulated_trials_with_state_posteriors'
+# file = 'panels_ij_HMM_model_simulated_trials_with_state_posteriors'
+file = 'panels_ij_HMM_model_simulated_trials_with_state_posteriors_plus_C37_N25'
 df_model = pd.read_csv(path + file + '.csv')
-df_model = df_model.loc[df_model.animal_delay == 10]
-df       = df.loc[df.animal_delay == 10]
+df_model = df_model.loc[(df_model.animal_delay == 10) & df_model.subject.isin(INCLUDED)]
+df       = df.loc[(df.animal_delay == 10) & df.subject.isin(INCLUDED)]
 
 # Real data — by state
 df_results = pd.DataFrame()
@@ -213,29 +234,25 @@ for line, label, color, va in [
 panel = x
 file_name = 'panel_e_per_trial_log_likelihood_HMM_vs_DW_models'
 full_fit = pd.read_csv(path + file_name + '.csv', index_col=0)
+full_fit = full_fit.loc[full_fit.subject.isin(INCLUDED)]
 
-order_list    = ["all", '12', '9', '10', '11']
-color_palette = {"all": 'black', "12": 'lightgrey',
-                 "9": '#b8b8d1', "10": "#888889", "11": '#2d2d7a'}
+order_list   = ["all", '12', '9', '10', '11']
+color_palette = {"all": 'black', **dict(zip(DW_MODELS, DW_COLORS))}   # same colours as panel c
 
-sns.violinplot(x='model', y='substracted', data=full_fit, order=order_list,
-               hue='model', palette=color_palette, legend=False,
-               linewidth=0, alpha=0.4, width=0.5, ax=panel, zorder=1)
-sns.stripplot(x='model', y='substracted', data=full_fit, jitter=0.3, size=3,
+sns.stripplot(x='model', y='substracted', data=full_fit, jitter=0.3, size=MARKER_S**0.5,
               order=order_list, hue='model', palette=color_palette,
               legend=False, edgecolor='none', linewidth=0, ax=panel, zorder=2)
 sns.boxplot(x='model', y='substracted', data=full_fit, order=order_list,
             hue='model', palette=color_palette, legend=False,
-            width=0.12, showcaps=False, showfliers=False, ax=panel,
-            boxprops=dict(zorder=4, linewidth=1, color='black'),
-            whiskerprops=dict(zorder=4, linewidth=1, color='black'),
-            medianprops=dict(color='white', linewidth=1.5, zorder=5))
+            ax=panel, **BOXKW)
 
 panel.hlines(y=0, xmin=-0.5, xmax=4.5, linestyle=':', color='black')
 panel.set_xlabel('')
 panel.set_ylabel('LL difference (bits/trial)')
 panel.set_xticks(range(len(order_list)))
 panel.set_xticklabels(["HMM", 'DW', 'DW-L', 'DW-M', 'DW-B'])
+panel.set_ylim(-0.025, 0.175)
+panel.set_yticks(np.arange(-0.025, 0.1751, 0.05))
 
 # Stars: 1-sample t-test vs 0 for each model
 for i, model in enumerate(order_list):
@@ -267,8 +284,10 @@ sns.lineplot(x='delays', y='repeat_choice', data=df_results, marker='o',
              markeredgewidth=0.1, color='black', errorbar=('ci',95),
              legend=False, linestyle='', ax=c2, err_style='bars')
 
+_end_y = {}   # final predicted repeating bias per model, used to place the labels next to their lines
 for model, color, label in zip(DW_MODELS, DW_COLORS, DW_LABELS):
     df_results = pd.read_csv(path + 'panels_bc_DW_model' + model + '_predicted_accuracy_and_repeat_bias.csv')
+    df_results = df_results.loc[df_results.subject.isin(INCLUDED)]
     sns.lineplot(x='delays', y='hit', data=df_results, marker='', ax=c,
                  color=color, errorbar=('ci',95), legend=False, err_style=None)
     sns.lineplot(x='delays', y='repeat_choice', data=df_results, color=color,
@@ -277,6 +296,7 @@ for model, color, label in zip(DW_MODELS, DW_COLORS, DW_LABELS):
     c.hlines(xmin=0, xmax=30, y=0.5, linestyles=':', color='black')
     c.set_ylabel('Accuracy')
     c.set_xlabel('Delay (s)')
+    _end_y[label] = df_results.groupby('delays')['repeat_choice'].mean().iloc[-1]
     c2.set_ylim(0.45, 0.8)
     c2.set_ylabel('Repeating bias')
     c2.set_xlabel('Delay (s)')
@@ -285,10 +305,12 @@ for model, color, label in zip(DW_MODELS, DW_COLORS, DW_LABELS):
 # Inline text labels: fixed positions at right side matching target layout
 # Target order top to bottom: DW-M, DW-B, DW-L, DW
 _c2_label_x = 24
-for color, label, y_fixed in zip(
-    DW_COLORS, DW_LABELS,
-    DW_HEIGHT
-):
+_lab = sorted(((y, l) for l, y in _end_y.items()))
+_ys = []
+for y, l in _lab:                       # keep labels at least 0.03 apart
+    _ys.append(max(y, _ys[-1] + 0.03) if _ys else y)
+for (y0, label), y_fixed in zip(_lab, _ys):
+    color = DW_COLORS[DW_LABELS.index(label)]
     c2.text(_c2_label_x, y_fixed, label, color=color,
             fontsize=6, ha='left', va='center')
 
@@ -298,33 +320,35 @@ c2.locator_params(nbins=3)
 # ---------------------------------------------------------------------------
 # Panels k-p (d panels) — HMM fitted parameter distributions
 # ---------------------------------------------------------------------------
-file_name = 'panels_k-p_HMM_fitted_parameters_all_animals'
+# Original file lacks E21, N11 and N25; the new one adds them and E18, N22, C28 (fit_all.json)
+# file_name = 'panels_k-p_HMM_fitted_parameters_all_animals'
+# file_name = 'panels_k-p_HMM_fitted_parameters_all_animals_plus_E21_N11_N25'
+file_name = 'panels_k-p_HMM_fitted_parameters_37_animals'
 full_fit  = pd.read_csv(path + file_name + '.csv', index_col=0)
-full_fit  = full_fit.loc[full_fit.delay == 10]
-full_fit['alfa']  = full_fit['c2'] / 2
+full_fit  = full_fit.loc[(full_fit.delay == 10) & full_fit.subject.isin(INCLUDED)]
+full_fit['alfa'] = full_fit['c2'] / 2
 full_fit['const'] = 1
 
 _ylabel_override = None
 for regressor, panel, color in zip(
     ['P_L', 'P_R', 'alfa', 'mu_b', 'WM', 'RL', 'beta_w', 'beta_bias'],
-    [d1, d1, d2, d3, d4, d4, d5, d6],
+    [d4, d4, d2, d3, d1, d1, d5, d6],  # loading prob. -> l (d4), posterior prob. -> k (d1), as in the main figure
     ['darkgreen','darkgreen','darkgreen','darkgreen','grey','grey','indigo','indigo']
 ):
     xA = np.random.normal(0, 0.1, len(full_fit))
     if regressor == 'P_R':
         plot = pd.DataFrame({'PR': full_fit['P_R'], 'PL': full_fit['P_L']})
-        sns.violinplot(data=plot, palette=[color, color], ax=panel, alpha=0)
         sns.violinplot(data=plot, palette=[color, color], ax=panel,
-                       width=0.5, linewidth=0, zorder=1, alpha=0.2)
+                       width=0.5, linewidth=0, zorder=1, alpha=VIOLIN_ALPHA_GREEN, inner=None)
+        sns.boxplot(data=plot, ax=panel, color='black', **BOXKW)
         xA = np.random.normal(1, 0.1, len(full_fit))
         panel.set_xlabel('$P_L$                $P_R$')
         _ylabel_override = 'Loading prob.'
     elif regressor == 'RL':
         plot = pd.DataFrame({'p(WM)': full_fit['WM'], 'p(RL)': full_fit['RL']})
         sns.violinplot(data=plot, palette=[color, color], ax=panel,
-                       width=0.5, alpha=0)
-        sns.violinplot(data=plot, palette=[color, color], ax=panel,
-                       width=0.5, linewidth=0, zorder=1, alpha=0.2)
+                       width=0.5, linewidth=0, zorder=1, alpha=0.2, inner=None)
+        sns.boxplot(data=plot, ax=panel, color='black', **BOXKW)
         xA = np.random.normal(1, 0.1, len(full_fit))
         panel.set_xlabel('p(STM)          p(RepL)')
         _ylabel_override = 'Posterior prob.'
@@ -335,14 +359,12 @@ for regressor, panel, color in zip(
         sns.violinplot(x=full_fit['const'].astype(float),
                        y=full_fit[regressor].astype(float),
                        data=full_fit, width=1, color=color, ax=panel,
-                       zorder=1, alpha=0.2, linewidth=0)
-        sns.violinplot(x=full_fit['const'].astype(float),
-                       y=full_fit[regressor].astype(float),
-                       data=full_fit, width=1, color=color, ax=panel,
-                       legend=False, linewidth=1, alpha=0)
+                       zorder=1, alpha=VIOLIN_ALPHA_GREEN if color == 'darkgreen' else 0.2, linewidth=0, inner=None)
+        sns.boxplot(x=full_fit['const'].astype(float), y=full_fit[regressor].astype(float),
+                    data=full_fit, ax=panel, color='black', **BOXKW)
 
     sns.scatterplot(x=xA, y=regressor, data=full_fit, ax=panel,
-                    alpha=0.7, style='delay', color=color, legend=False, size=8)
+                    alpha=0.7, style='delay', color=color, legend=False, s=MARKER_S)
     panel.set_ylabel(_ylabel_override if _ylabel_override else '')
     _ylabel_override = None
     panel.set_xlim(-0.7, 0.7)
@@ -390,7 +412,7 @@ df_summary = pd.read_csv(path + 'panel_h_HMM_state_probability_histogram_all_ses
 panel  = x2
 patches = panel.bar(np.arange(0, 10),
                     df_summary.astype(float).mean(axis=0),
-                    yerr=df_summary.sem(axis=0),
+                    yerr=df_summary.sem(axis=0) * stats.t.ppf(0.975, df_summary.count(axis=0) - 1),  # 95% CI of the mean
                     color='grey', alpha=0.3)
 for i in range(5, 10):
     patches[i].set_facecolor('darkgreen')
@@ -477,6 +499,9 @@ for _ax in [g2, g3]:
     for _line in _ax.get_lines():
         if _line.get_linestyle() in (':', '--'):
             _line.set_color('black')
+    for _coll in _ax.collections:
+        if type(_coll).__name__ == 'LineCollection':
+            _coll.set_color('black')
 
 # ---------------------------------------------------------------------------
 # Finalise
@@ -484,5 +509,5 @@ for _ax in [g2, g3]:
 sns.despine()
 plt.subplots_adjust(left=0.07, bottom=0.07, right=0.97, top=0.97,
                     wspace=1.5, hspace=0.5)
-# plt.savefig(save_path+'/Fig 2_model.svg', bbox_inches='tight', dpi=300)
+plt.savefig(save_path+'/Fig 2_model_revised.svg', bbox_inches='tight', dpi=300)
 plt.show()
