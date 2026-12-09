@@ -184,7 +184,7 @@ def single_trial_with_decoder(df, df_decoder, big_data, filename, T, panels = []
             j=left
             left-=1
         spikes = dft.loc[dft.new_order==N]['a_'+align].values
-        panel.plot(spikes,np.repeat(j, len(spikes)), '|', markersize=3, color=color_selectivity, zorder=3)
+        panel.plot(spikes,np.repeat(j, len(spikes)), '|', markersize=3, markeredgewidth=0.5, color=color_selectivity, zorder=3)
 
     panel.set_ylabel('Single units')
     panel.set_ylim(0,len(dft.new_order.unique())+1)
@@ -239,13 +239,14 @@ def convolveandplot(df, upper_plot, lower_plot, variable='reward_side', cluster_
 
     df_results = pd.DataFrame(dtype=float)
     df_results['firing'] = neuron.loc[(neuron.time_centered <= stop)&(neuron.delay == delay)].groupby(['time_centered',variable])['firing_'].mean()
-    df_results['error'] = neuron.loc[(neuron.time_centered <= stop)&(neuron.delay == delay)].groupby(['time_centered',variable])['firing_'].std()
+    # Band = SEM across trials (single-neuron examples have few trials per condition)
+    df_results['error'] = neuron.loc[(neuron.time_centered <= stop)&(neuron.delay == delay)].groupby(['time_centered',variable])['firing_'].sem()
     df_results.reset_index(inplace=True)
 
     panel = lower_plot
     for condition,color,name in zip([1,0],colors,labels):
         y_mean= df_results[df_results[variable]==condition].firing
-        error = 0.5*df_results[df_results[variable]==condition].error
+        error = df_results[df_results[variable]==condition].error
         lower = y_mean - error
         upper = y_mean + error
         x=df_results[df_results[variable]==condition].time_centered
@@ -292,7 +293,7 @@ def convolveandplot(df, upper_plot, lower_plot, variable='reward_side', cluster_
     for i in range(len(SpikesRight)):
         # Plot for licks for left trials
         if SpikesRight.trial.iloc[i] != trial:
-            panel.plot(spike_times,trial_repeat, '|', markersize=ms, linewidth=0.3, color=colors[0], zorder=1)
+            panel.plot(spike_times,trial_repeat, '|', markersize=ms, markeredgewidth=0.5, linewidth=0.3, color=colors[0], zorder=1)
             spike_times = []
             trial_repeat = []
             trial = SpikesRight.trial.iloc[i]
@@ -309,7 +310,7 @@ def convolveandplot(df, upper_plot, lower_plot, variable='reward_side', cluster_
     for i in range(len(SpikesLeft)):
         # Plot for licks for left trials
         if SpikesLeft.trial.iloc[i] != trial:
-            panel.plot(spike_times,trial_repeat, '|', markersize=ms, color=colors[1], zorder=1)
+            panel.plot(spike_times,trial_repeat, '|', markersize=ms, markeredgewidth=0.5, color=colors[1], zorder=1)
             spike_times = []
             trial_repeat = []
             trial = SpikesLeft.trial.iloc[i]
@@ -369,7 +370,7 @@ def plot_decoder(axes, df, baseline=0.5, individual_sessions=False, align='Stimu
         df_results = df_results.sort_values(by='times')
 
         df_for_boots = df_loop.groupby('session').mean(numeric_only=True)[numeric_columns]
-        lower, upper = _bootstrap_ci(df_for_boots, df_results['times'], lower_pct=0.5, upper_pct=99.5)
+        lower, upper = _bootstrap_ci(df_for_boots, df_results['times'])  # 95% bootstrap CI
 
         if shuffle_mean is not None:
             real = real - shuffle_mean
@@ -514,7 +515,10 @@ def plot_results_session_summary(fig, plot, df, colors, variables_combined = ['W
         if shuffle_df is not None:
             shuffle_loop = shuffle_df.loc[(shuffle_df['trial_type'] == variable)]
             df_loop = (df_loop.groupby('session').mean(numeric_only=True)
-                       - shuffle_loop.groupby('session').mean(numeric_only=True)).fillna(0)
+                       - shuffle_loop.groupby('session').mean(numeric_only=True))
+            # Sessions missing from original or shuffle are excluded (not zero-filled)
+            df_loop = df_loop.dropna(how='all')
+            print(f'[shuffle-subtracted] {variable}: {len(df_loop)} sessions with both original and shuffle')
 
         df_loop = df_loop.dropna(axis=1, how='all')
 
@@ -556,9 +560,9 @@ def plot_results_session_summary(fig, plot, df, colors, variables_combined = ['W
         for x0, x1, clr, alpha in epoch_markers:
             ax.fill_betweenx(np.arange(-1, 1.15, 0.1), x0, x1, color=clr, alpha=alpha, edgecolor='none')
     elif epoch == 'Stimulus_ON':
-        ax.fill_betweenx(np.arange(-1, 1.15, 0.1), 0, 0.4, color='grey', alpha=.4, edgecolor='none', zorder=0)
+        ax.fill_betweenx(np.arange(-1, 1.15, 0.1), 0, 0.4, color='#d9d9d9', alpha=1, edgecolor='none', zorder=0)
     else:
-        ax.fill_betweenx(np.arange(-1, 1.15, 0.1), 0, 0.2, color='grey', alpha=.4, edgecolor='none', zorder=0)
+        ax.fill_betweenx(np.arange(-1, 1.15, 0.1), 0, 0.2, color='#d9d9d9', alpha=1, edgecolor='none', zorder=0)
 
 
 # ── Utility / math ────────────────────────────────────────────────────────────
@@ -650,7 +654,7 @@ def figureplot(new_df_real, new_df, panel):
     df_results = pd.DataFrame()
     df_results['accuracy'] = new_df_real.groupby(['delays', 'session', 'stim'])['hit'].mean()
     df_results.reset_index(inplace=True)
-    sns.lineplot(x='delays', y='accuracy', data=df_results, errorbar=('ci', 67),
+    sns.lineplot(x='delays', y='accuracy', data=df_results, errorbar=('ci', 95),
                  markeredgewidth=0.2, ax=panel, marker='o', color='black',
                  linestyle='', err_style='bars')
     sns.lineplot(x='delays', y='accuracy', hue='stim', data=df_results,
