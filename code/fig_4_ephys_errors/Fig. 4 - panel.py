@@ -4,6 +4,7 @@ COLORLEFT = 'teal'
 COLORRIGHT = '#FF8D3F'
 
 import matplotlib.pyplot as plt
+plt.rcParams['svg.fonttype'] = 'none'; plt.rcParams['svg.hashsalt'] = 'fig4_errors'
 import matplotlib.gridspec as gridspec
 import os
 import pandas as pd
@@ -48,7 +49,7 @@ sns.set_context('paper', rc={'axes.labelsize': 7,
 
 fig = plt.figure(figsize=(12*cm, 25*cm))
 gs = gridspec.GridSpec(nrows=8, ncols=2, figure=fig,
-                       height_ratios=[1, 1, 1, 1, 1, 1, 2.5, 0.8])
+                       height_ratios=[1, 1, 1, 1, 1, 1, 2.5, 1.3])
 
 # g and h: nested GridSpec with hspace=0 so the 3 subpanels are joined
 gs_g = gridspec.GridSpecFromSubplotSpec(3, 1, subplot_spec=gs[3:6, 1:2], hspace=0.05)
@@ -164,11 +165,14 @@ panel.text(1.0, 5, 'Incorrect', ha='center', fontsize=6, color='crimson')
 sns.despine(ax=panel)
 
 star_y = 4.2
-for xpos, tt, ep in [(-0.25,'WM_roll_1','early'),(0.25,'WM_roll_1','late'),
-                      (0.75,'WM_roll_0','early'),(1.25,'WM_roll_0','late')]:
+# One-sided post-hoc Wilcoxon signed-rank tests against zero on session means, as in the caption:
+# (greater for correct epochs and late incorrect; less for early incorrect)
+for xpos, tt, ep, alt in [(-0.25,'WM_roll_1','early','greater'),(0.25,'WM_roll_1','late','greater'),
+                           (0.75,'WM_roll_0','early','less'),(1.25,'WM_roll_0','late','greater')]:
     vals = df_final.loc[(df_final.trial_type==tt) & (df_final.epoch==ep)
                         ].groupby('session').log_odds.mean().values
-    _, p = stats.ttest_1samp(vals, 0)
+    p = stats.wilcoxon(vals, alternative=alt).pvalue
+    print(f'Panel d Wilcoxon ({alt}) {tt} {ep}: n={len(vals)}, P = {p:.3e}')
     star = plots.p_to_stars(p)
     panel.text(xpos, star_y, star, ha='center', va='bottom', fontsize=7)
 
@@ -194,13 +198,13 @@ print(stats.wilcoxon(
     .groupby('session')['log_odds'].mean(), alternative='less'))
 print(stats.wilcoxon(
     df_final.loc[(df_final.trial_type=='WM_roll_0')&(df_final.epoch=='late')]
-    .groupby('session')['log_odds'].mean()))
+    .groupby('session')['log_odds'].mean(), alternative='greater'))
 print(stats.wilcoxon(
     df_final.loc[(df_final.trial_type=='WM_roll_1')&(df_final.epoch=='early')]
-    .groupby('session')['log_odds'].mean(), alternative='less'))
+    .groupby('session')['log_odds'].mean(), alternative='greater'))
 print(stats.wilcoxon(
     df_final.loc[(df_final.trial_type=='WM_roll_1')&(df_final.epoch=='late')]
-    .groupby('session')['log_odds'].mean()))
+    .groupby('session')['log_odds'].mean(), alternative='greater'))
 
 # #######################################################################################
 # Panel e: single-session decoder example (correct vs incorrect)
@@ -279,7 +283,7 @@ k.text(5, 45, 'Right Left', ha='center', fontsize=5, color = COLORLEFT)
 
 k.set_xlabel('Testing time from Stimulus onset (s)')
 k.set_ylabel('Firing rate \n (spks/s)')
-sns.despine(k)
+sns.despine()
 # #######################################################################################
 # Panels g / h: single-trial decoder traces (incorrect and correct example)
 # #######################################################################################
@@ -387,6 +391,10 @@ for trial_change, change_time in change_points:
 sorted_trials = sorted(change_points, key=lambda x: x[1])
 sorted_trial_change = [trial for trial, _ in sorted_trials]
 
+# Panels i and j use only trials with a detected switch (same trials in both)
+aggregated_df = aggregated_df[aggregated_df['trial_change'].isin(sorted_trial_change)]
+print(f'Panels i/j: {len(sorted_trial_change)} trials with a detected switch')
+
 heatmap_data = aggregated_df.pivot(index="trial_change", columns='times', values="log_odds")
 heatmap_data = heatmap_data.loc[sorted_trial_change]
 
@@ -394,26 +402,25 @@ ax = i_heat
 sns.heatmap(heatmap_data, center=0, vmin=-2, vmax=2, cmap='coolwarm', rasterized=True, ax=ax)
 
 for trial, time in change_points:
-    ax.scatter(heatmap_data.columns.get_loc(time) + 0.5, heatmap_data.index.get_loc(trial) + 0.5, color='white', s=8, edgecolors='black', linewidths=0.5)
+    ax.scatter(heatmap_data.columns.get_loc(time) + 0.5, heatmap_data.index.get_loc(trial) + 0.5, color='black', s=3, edgecolors='white', linewidths=0.4)
 
-ax.axvline(x=heatmap_data.columns.get_loc(0.125) - 0.75, color='black', linestyle='--')
-ax.axvline(x=heatmap_data.columns.get_loc(10.375), color='black', linestyle='--')
+ax.axvline(x=heatmap_data.columns.get_loc(0.125) - 0.75, color='black', linestyle='--', linewidth=0.8)
+ax.axvline(x=heatmap_data.columns.get_loc(10.375), color='black', linestyle='--', linewidth=0.8)
 
 y_ticks = np.arange(0, heatmap_data.shape[0], 20)
 ax.set_yticks(y_ticks)
-ax.set_yticklabels([f"{y}" for y in y_ticks])
+ax.set_yticklabels([f"{y}" if y in (0, 100) else '' for y in y_ticks])   # label only 0 and 100
 ax.set_xlim(-2, 18)
 ax.set_ylabel("Trials")
 nice_times = [-2, 0, 2, 4, 6, 8, 10, 12, 14]
 x_positions = [np.argmin(np.abs(heatmap_data.columns - t)) for t in nice_times]
 cbar = ax.collections[0].colorbar
 cbar.set_ticks([-2, -1, 0, 1, 2])
-cbar.set_ticklabels(['-2', '-1', '0', '1', '2'])
-cbar.set_label('Log Odds')
+cbar.set_ticklabels(['-2', '', '0', '', '2'])   # label only -2, 0, 2
+cbar.set_label('Log odds')
 ax.set_xticks(x_positions)
-ax.set_xticklabels([f"{t:}" for t in nice_times], rotation=360)
-ax.set_xlabel("Time from stimulus onset (s)")
-ax.xaxis.set_visible(False)
+ax.set_xticklabels([''] * len(nice_times))   # ticks without labels
+ax.set_xlabel('')
 sns.despine(ax=i_line)
 
 sns.lineplot(x='times', y='log_odds', data=aggregated_df, color='black',
@@ -422,9 +429,11 @@ i_line.axvline(x=0, color='black', linestyle='--')
 i_line.axvline(x=10.4, color='black', linestyle='--')
 i_line.axhline(0, linestyle='--', color='grey')
 i_line.set_xlim(-2, 14)
-i_line.set_ylabel("Log Odds")
+i_line.set_ylabel("Log odds")
 i_line.set_xlabel("Time from stimulus onset (s)")
 i_line.set_xticks(np.arange(-2, 15, 2))
+i_line.set_xticklabels([f"{t}" if t in (0, 10) else '' for t in np.arange(-2, 15, 2)])
+i_line.set_yticks([-1, 0, 1])
 i_line.set_ylim(-1, 1)
 
 # #######################################################################################
@@ -447,8 +456,8 @@ sns.despine(ax=ax, bottom=True)
 
 y_ticks = np.arange(0, heatmap_data.shape[0], 20)
 ax.set_yticks(y_ticks)
-ax.set_yticklabels([f"{y}" for y in y_ticks])
-ax.set_ylabel("Trials")
+ax.set_yticklabels([''] * len(y_ticks))   # ticks only, no labels
+ax.set_ylabel('')
 nice_times = [-10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10]
 x_positions = [np.argmin(np.abs(heatmap_data.columns - t)) for t in nice_times]
 
@@ -458,19 +467,18 @@ for i_row, trial in enumerate(heatmap_data.index):
         rows = test.loc[test.times == t_mark, 'time_reversal_aligned']
         if not rows.empty:
             x_pos = heatmap_data.columns.get_loc(rows.iloc[0])
-            ax.scatter(x_pos, i_row + 0.5, color='black', s=2, marker='|', linewidths=0.5)
+            ax.scatter(x_pos, i_row + 0.5, color='black', s=1, marker='|', linewidths=0.4)
 
 ax.set_xticks(x_positions)
-ax.set_xticklabels([f"{t:}" for t in nice_times], rotation=360)
+ax.set_xticklabels([''] * len(nice_times))   # ticks without labels
 ax.set_xlim(4, 92)
 x0 = np.argmin(np.abs(heatmap_data.columns - 0))
 y_positions_arr = np.arange(heatmap_data.shape[0])
-ax.scatter(np.full_like(y_positions_arr, x0), y_positions_arr + 0.5, color='black', s=10)
+ax.scatter(np.full_like(y_positions_arr, x0), y_positions_arr + 0.5, color='black', s=1.5, edgecolors='none', linewidths=0)
 cbar = ax.collections[0].colorbar
 cbar.set_ticks([-2, -1, 0, 1, 2])
-cbar.set_ticklabels(['-2', '-1', '0', '1', '2'])
-ax.set_xlabel("Time from reversal (s)")
-ax.xaxis.set_visible(False)
+cbar.set_ticklabels(['-2', '', '0', '', '2'])
+ax.set_xlabel('')
 
 plot_df = new_df.loc[new_df.times.isin([0.125, 0.375, 0.625, 0.875, 1.125, 1.375, 1.625, 1.875,
                      2.125, 2.375, 2.625, 2.875, 3.125, 3.375, 3.625, 3.875,
@@ -486,9 +494,11 @@ sns.lineplot(x='time_reversal_aligned', y='log_odds', data=simple_df, color='bla
 sns.despine(ax=j_line)
 j_line.axvline(x=0, color='black', linestyle='--')
 j_line.axhline(0, linestyle='--', color='grey')
-j_line.set_ylabel("Log Odds")
+j_line.set_ylabel("Log odds")
 j_line.set_xlabel("Time from reversal (s)")
 j_line.set_xticks(np.arange(-10, 12, 2))
+j_line.set_xticklabels([f"{t}" if t in (-10, 0, 10) else '' for t in np.arange(-10, 12, 2)])
+j_line.set_yticks([-1, 0, 1])
 j_line.set_xlim(-10, 10)
 j_line.set_ylim(-1.25, 1.25)
 
@@ -498,5 +508,7 @@ j_line.set_ylim(-1.25, 1.25)
 
 plt.subplots_adjust(left=0.1, bottom=0.05, right=0.9, top=0.97,
                     wspace=0.35, hspace=0.75)
-# plt.savefig(save_path+'/Fig_4_panel_revised.svg', bbox_inches='tight', dpi=300)
+plt.savefig(save_path+'/Fig_4_panel_revised.svg', bbox_inches='tight', dpi=300)
+from svg_utils import inline_use_elements
+inline_use_elements(save_path+'/Fig_4_panel_revised.svg')  # markers as real shapes, so panels paste completely
 plt.show()
