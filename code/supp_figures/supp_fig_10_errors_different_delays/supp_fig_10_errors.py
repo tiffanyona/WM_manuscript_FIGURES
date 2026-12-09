@@ -129,9 +129,9 @@ os.chdir(save_path)
 file_name = 'panels_ef_response_decoding_STM_correct_vs_incorrect_1s_3s_delay'
 df_cum_sti = pd.read_csv(file_name+'.csv', index_col=0)
 
-# scores = df_cum_sti.groupby('session').score.mean().reset_index()
-# list_exclude = scores.loc[scores.score<0.55].session.unique()
-# df_cum_sti = df_cum_sti[~df_cum_sti['session'].isin(list_exclude)]
+scores = df_cum_sti.groupby('session').score.mean().reset_index()
+list_exclude = scores.loc[scores.score<0.55].session.unique()
+df_cum_sti = df_cum_sti[~df_cum_sti['session'].isin(list_exclude)]
 
 delay=1
 panel=a3
