@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 COLORLEFT  = 'teal'
 COLORRIGHT = '#FF8D3F'
 COLOR_STM  = 'darkgreen'
@@ -239,11 +239,11 @@ c2.text(0.95, 0.82, 'RepL', transform=c2.transAxes, ha='right', va='top',
         fontsize=6, color=COLOR_REPL, fontweight='bold')
 
 grey_y_bot = y_range[0]
-grey_y_top = grey_y_bot + 0.03
-a.fill_betweenx( [grey_y_bot, grey_y_top], 0, 0.35, color='lightgrey', alpha=1, linewidth=0, zorder=0)
-b.fill_betweenx( [grey_y_bot, grey_y_top], 0, 0.2,  color='lightgrey', alpha=1, linewidth=0, zorder=0)
-c1.fill_betweenx([grey_y_bot, grey_y_top], 0, 0.35, color='lightgrey', alpha=1, linewidth=0, zorder=0)
-c2.fill_betweenx([grey_y_bot, grey_y_top], 0, 0.2,  color='lightgrey', alpha=1, linewidth=0, zorder=0)
+grey_y_top = grey_y_bot  # extra thin band disabled (shading now drawn by plot_results_session_summary)
+a.fill_betweenx( [grey_y_bot, grey_y_top], 0, 0.35, color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
+b.fill_betweenx( [grey_y_bot, grey_y_top], 0, 0.2,  color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
+c1.fill_betweenx([grey_y_bot, grey_y_top], 0, 0.35, color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
+c2.fill_betweenx([grey_y_bot, grey_y_top], 0, 0.2,  color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
 
 
 # #########################################################################################
@@ -252,6 +252,14 @@ c2.fill_betweenx([grey_y_bot, grey_y_top], 0, 0.2,  color='lightgrey', alpha=1, 
 
 baseline_d = 0.5
 df_ramp = pd.read_csv(path + 'panel_d_delay_vs_prestimulus_ramp_probability_STM_vs_RepL.csv')
+
+# RepL is missing in 13 of the 33 STM sessions (too few RepL trials)
+# True: same 20 sessions for STM and RepL; False: STM 33, RepL 20
+RAMP_MATCHED_SESSIONS = True
+if RAMP_MATCHED_SESSIONS:
+    _repl_sessions = df_ramp.loc[df_ramp.trial_type == 'RL_roll_1', 'session'].unique()
+    df_ramp = df_ramp.loc[df_ramp.session.isin(_repl_sessions)]
+print('Panel d sessions per condition:', df_ramp.groupby('trial_type').session.nunique().to_dict())
 
 plots.plot_results_session_summary(None, d, df_ramp, [COLOR_STM, COLOR_REPL],
                                    ['WM_roll_1', 'RL_roll_1'],
@@ -320,8 +328,8 @@ for color, variable in [(COLOR_STM,'WM_roll_1'), (COLOR_REPL,'RL_roll_1')]:
 
 e_grey_bot = -0.2
 e_grey_top = 0.5
-e1.fill_betweenx([e_grey_bot, e_grey_top], 0, 0.35, color='lightgrey', alpha=1, linewidth=0, zorder=0)
-e2.fill_betweenx([e_grey_bot, e_grey_top], 0, 0.2,  color='lightgrey', alpha=1, linewidth=0, zorder=0)
+e1.fill_betweenx([e_grey_bot, e_grey_top], 0, 0.35, color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
+e2.fill_betweenx([e_grey_bot, e_grey_top], 0, 0.2,  color='#d9d9d9', alpha=1, linewidth=0, zorder=0)
 
 e1.set_xlabel('Time from stimulus onset (s)')
 e1.set_ylabel('Excess decoding\naccuracy')
@@ -411,10 +419,21 @@ h1.axis('off')
 
 if HAS_RPY2:
     formula = "log_odds ~ state*epoch + (1|session:fold)"
+    # LMM on CORRECT trials only (STM = WM_roll_1, RepL = RL_roll_1), as in the box plots above.
+    df_lmm = df_final.loc[df_final.trial_type.isin(['WM_roll_1', 'RL_roll_1'])].copy()
+
+    # Each trial has 1 early row but 2 late rows; True averages the late bins (balanced)
+    LMM_AVERAGE_LATE_BINS = False
+    if LMM_AVERAGE_LATE_BINS:
+        df_lmm = (df_lmm.groupby(['session', 'fold', 'trial', 'trial_type', 'state', 'hit', 'epoch'],
+                                 as_index=False)['log_odds'].mean())
+    print('LMM observations:', df_lmm.groupby('epoch').size().to_dict())
+
     with localconverter(ro.default_converter + pandas2ri.converter):
-        r_df = ro.conversion.py2rpy(df_final.reset_index(drop=True))
+        r_df = ro.conversion.py2rpy(df_lmm.reset_index(drop=True))
     model = lme4.lmer(formula, data=r_df)
     print(base.summary(model))
+    print(car.Anova(model))
 
 
 # #########################################################################################
@@ -607,6 +626,6 @@ j3.text(0.02, 0.98, 'Delay',              transform=j3.transAxes, fontsize=6, co
 j3.text(0.38, 0.98, 'Go cue',             transform=j3.transAxes, fontsize=6, color='grey', va='top', clip_on=True)
 j3.text(0.58, 0.98, 'Resp. window + ITI', transform=j3.transAxes, fontsize=6, color='grey', va='top', clip_on=True)
 
-# plt.savefig(save_path + 'fig_5_ephys_repl_v5.svg', bbox_inches='tight', dpi=300)
+plt.savefig(save_path + 'fig_5_ephys_repl_revised.svg', bbox_inches='tight', dpi=300)
 # plt.savefig(save_path + 'fig_5_ephys_repl_v5.png', bbox_inches='tight', dpi=300)
 plt.show()
