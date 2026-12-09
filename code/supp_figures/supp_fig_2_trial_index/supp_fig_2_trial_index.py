@@ -23,7 +23,7 @@ save_path = str(FIGURES_OUT / 'supp_figures' / 'supp_fig_2_trial_index') + '/'
 Path(save_path).mkdir(parents=True, exist_ok=True)
 
 sns.set_context('paper', rc={'axes.labelsize': 7,
-                            'lines.linewidth': 1,
+                            'lines.linewidth': 1.3,
                             'lines.markersize': 3,
                             'legend.fontsize': 7,
                             'xtick.major.size': 1,
@@ -61,8 +61,14 @@ fig.text(0.75, 0.25, 'i', fontsize=10, fontweight='bold', va='top')
 # Load data
 # #######################################################################################
 
-file_name = 'panels_a-g_behavior_all_trials_all_animals'
-df = pd.read_csv(data_path + file_name + '.csv', index_col=0)
+# file_name = 'panels_a-g_behavior_all_trials_all_animals'   # old 34-mouse list (identical to the old Fig. 1 file)
+# df = pd.read_csv(data_path + file_name + '.csv', index_col=0)
+# Same 37 mice as Fig. 1 a-h (>= 500 valid 10 s-delay trials, 4-delay protocol); file shared with Fig. 1.
+# file_name = 'panels_a-h_behavior_all_trials_37_animals'   # 37-mouse option, not used for now
+# Same 36 mice as Fig. 1 (original 34 + E21 and N11)
+# Same 36 mice as Fig. 1 (original 34 + E21 + N11)
+file_name = 'panels_a-h_behavior_all_trials_36_animals'
+df = pd.read_csv(str(DATA_DIR / 'fig_1_behavior') + '/' + file_name + '.csv', index_col=0, low_memory=False)
 
 df['T'] = df.apply(trials_normalized, axis=1)
 df['trial_label'] = df.apply(trials_label, axis=1)
@@ -84,19 +90,21 @@ delay_color_map = dict(zip(delay_order, blues_palette))
 # #######################################################################################
 
 def draw_boxplot(panel, data_series, x_center, bw=0.06):
+    """Fig 1 style: thin dark box, thin whiskers, white mean dot, no median line."""
+    data_series = np.asarray(data_series, dtype=float)
+    data_series = data_series[~np.isnan(data_series)]
     if len(data_series) == 0:
         return
-    q1, med, q3 = np.percentile(data_series, [25, 50, 75])
+    q1, q3 = np.percentile(data_series, [25, 75])
     iqr = q3 - q1
-    whisker_low  = data_series[data_series >= q1 - 1.5*iqr].min()
-    whisker_high = data_series[data_series <= q3 + 1.5*iqr].max()
-    panel.plot([x_center, x_center], [whisker_low, whisker_high],
-               color='black', lw=0.8, zorder=3)
-    panel.add_patch(plt.Rectangle((x_center - bw, q1), 2*bw, iqr,
-                    fill=True, facecolor='black', edgecolor='black',
-                    lw=0.8, zorder=3))
-    panel.plot([x_center - bw, x_center + bw], [med, med],
-               color='white', lw=1.5, zorder=4)
+    lo = data_series[data_series >= q1 - 1.5*iqr].min()
+    hi = data_series[data_series <= q3 + 1.5*iqr].max()
+    bw = min(bw, 0.03)
+    panel.plot([x_center, x_center], [lo, hi], color='#262626', lw=1.3, zorder=3)
+    panel.add_patch(plt.Rectangle((x_center - bw, q1), 2*bw, iqr, facecolor='#262626',
+                                  edgecolor='none', zorder=3))
+    panel.plot([x_center], [data_series.mean()], 'o', color='white', markersize=1.8,
+               markeredgewidth=0, zorder=4)
 
 # #######################################################################################
 # Panel A
@@ -165,7 +173,7 @@ df_results_d['trial_label'] = pd.Categorical(df_results_d['trial_label'],
 panel = d
 sns.violinplot(x='trial_label', y='accuracy', hue='delay_times', ax=panel,
                data=df_results_d, inner=None,
-               palette=delay_color_map, saturation=0.8,
+               palette=delay_color_map, saturation=1, alpha=0.5,
                order=['Early', 'Late'], hue_order=delay_order,
                linewidth=0, legend=False)
 
@@ -254,7 +262,7 @@ for regressor, panel in zip(['SL:T', 'SR:T', 'SL:D:T', 'SR:D:T', 'exp_C:T', 'D:e
     if regressor == 'SR:T':
         plot = pd.DataFrame({'SL:T': coef_matrix['SL:T'], 'SR:T': coef_matrix['SR:T']})
         sns.violinplot(data=plot, palette=[COLORLEFT, COLORRIGHT], ax=panel,
-                       width=0.5, saturation=0.6, linewidth=0)
+                       width=0.5, saturation=1, linewidth=0, inner=None)
         # boxplot for each column: SL:T at x=0, SR:T at x=1
         draw_boxplot(panel, coef_matrix['SL:T'], x_center=0)
         draw_boxplot(panel, coef_matrix['SR:T'], x_center=1)
@@ -266,7 +274,7 @@ for regressor, panel in zip(['SL:T', 'SR:T', 'SL:D:T', 'SR:D:T', 'exp_C:T', 'D:e
     elif regressor == 'SR:D:T':
         plot = pd.DataFrame({'SL:D:T': coef_matrix['SL:D:T'], 'SR:D:T': coef_matrix['SR:D:T']})
         sns.violinplot(data=plot, palette=[COLORLEFT, COLORRIGHT], ax=panel,
-                       width=0.5, saturation=0.6, linewidth=0)
+                       width=0.5, saturation=1, linewidth=0, inner=None)
         draw_boxplot(panel, coef_matrix['SL:D:T'], x_center=0)
         draw_boxplot(panel, coef_matrix['SR:D:T'], x_center=1)
         xA = np.random.normal(1, 0.1, len(coef_matrix))
@@ -286,7 +294,7 @@ for regressor, panel in zip(['SL:T', 'SR:T', 'SL:D:T', 'SR:D:T', 'exp_C:T', 'D:e
         sns.violinplot(x=coef_matrix['const'].astype(float),
                        y=coef_matrix[regressor].astype(float),
                        data=coef_matrix, width=0.75, color=main, ax=panel,
-                       saturation=0.6, linewidth=0)
+                       saturation=1, linewidth=0, inner=None)
         draw_boxplot(panel, coef_matrix[regressor], x_center=0)
         main = 'indigo'
         if regressor == 'exp_C:T':
@@ -300,16 +308,16 @@ for regressor, panel in zip(['SL:T', 'SR:T', 'SL:D:T', 'SR:D:T', 'exp_C:T', 'D:e
     try:
         sns.scatterplot(x=xA, y=regressor, data=coef_matrix,
                         hue=coef_matrix[regressor + '_sig'],
-                        palette=[light, main], ax=panel, alpha=0.9,
+                        palette=[light, main], ax=panel, alpha=0.9, s=22,
                         legend=False, zorder=3)
     except Exception:
         if coef_matrix[regressor + '_sig'].all() == 1:
             sns.scatterplot(x=xA, y=regressor, data=coef_matrix,
-                            color=main, ax=panel, alpha=0.9,
+                            color=main, ax=panel, alpha=0.9, s=22,
                             legend=False, zorder=3)
         else:
             sns.scatterplot(x=xA, y=regressor, data=coef_matrix,
-                            color='grey', ax=panel, alpha=0.9,
+                            color='grey', ax=panel, alpha=0.9, s=22,
                             legend=False, zorder=3)
 
     panel.set_xticks([])

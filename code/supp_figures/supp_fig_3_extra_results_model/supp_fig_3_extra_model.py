@@ -29,6 +29,15 @@ Path(save_path).mkdir(parents=True, exist_ok=True)
 analysis_path = str(DATA_DIR/ 'supp_figures' / 'supp_fig_3_extra_results_model')
 
 cm = 1/2.54
+
+# Violin style as in Fig. 1 / Fig. 2
+BOXPROPS = dict(zorder=4, linewidth=0, edgecolor='none', facecolor='#262626')
+MEANPROPS = dict(marker='o', markerfacecolor='white', markeredgecolor='none', markersize=1.9, zorder=6)
+BOXKW = dict(width=0.1, showcaps=False, showfliers=False, showmeans=True, meanprops=MEANPROPS, boxprops=BOXPROPS,
+             whiskerprops=dict(zorder=4, linewidth=0.8, color='#262626'), medianprops=dict(linewidth=0))
+VIOLIN_ALPHA_GREEN = 0.3
+MARKER_S = 7
+
 sns.set_context('paper', rc={'axes.labelsize': 7,
                             'lines.linewidth': 1,
                             'lines.markersize': 3,
@@ -80,17 +89,14 @@ file_name = '/panel_a_per_trial_log_likelihood_HMM_vs_DW_models'
 full_fit = pd.read_csv(analysis_path + file_name + '.csv', index_col=0)
 xA = np.random.normal(0, 0.05, len(full_fit))
 
-sns.violinplot(x='model', y='LL/trial', data=full_fit.loc[(full_fit.delay == 10)&(full_fit.model == 'all')], legend=False,
-               linewidth=0, alpha=0.4, width=0.5, ax=panel, zorder=1, color='lightgrey')
-sns.stripplot(x='model', y='LL/trial', data=full_fit.loc[(full_fit.delay == 10)&(full_fit.model == 'all')], jitter=0.3, size=3,
+# shaded violin removed (as in Fig. 2e): small markers + thin box
+sns.stripplot(x='model', y='LL/trial', data=full_fit.loc[(full_fit.delay == 10)&(full_fit.model == 'all')], jitter=0.3, size=MARKER_S**0.5,
               legend=False, edgecolor='none', color='black', linewidth=0, ax=panel, zorder=2)
 sns.boxplot(x='model', y='LL/trial', data=full_fit.loc[(full_fit.delay == 10)&(full_fit.model == 'all')], legend=False,
-            width=0.12, showcaps=False, showfliers=False, ax=panel,
-            boxprops=dict(zorder=4, linewidth=1, color='black'),
-            whiskerprops=dict(zorder=4, linewidth=1, color='black'),
-            medianprops=dict(color='white', linewidth=1.5, zorder=5))
+            ax=panel, **BOXKW)
 
-panel.set_xlabel('')
+panel.set_xlabel('HMM')
+panel.set_xticks([])
 panel.set_ylabel('LL (bits/trial)')
 
 # ###########################################################################################
@@ -101,7 +107,12 @@ panel.set_ylabel('LL (bits/trial)')
 
 from scipy.stats import linregress
 
-merge_df = pd.read_csv(analysis_path+'/panel_b_log_likelihood_gain_vs_lapse_rate_per_animal.csv')
+# Same 34 mice as Fig. 2 (the *_37_animals files minus these 3, which are not in the 34-mouse list)
+DROP_MICE = ['C28', 'E18', 'N22']   # same 34 mice as Fig. 2 (the *_37_animals files minus these 3)
+def _keep34(d):
+    return d.loc[~d['subject'].astype(str).str.split('_').str[0].isin(DROP_MICE)]
+
+merge_df = _keep34(pd.read_csv(analysis_path+'/panel_b_log_likelihood_gain_vs_lapse_rate_per_animal_37_animals.csv'))  # 37 mice (orig: ..._per_animal.csv, 35 mice)
 plot = merge_df.loc[merge_df.model == '11']
 
 panel = b1
@@ -128,14 +139,14 @@ sns.regplot(
 
 panel.text(
     0.05, 0.95,
-    f"slope = {slope:.3g}\np = {pval:.2e}",
+    f"slope={slope:.1f}\n$p$ = {pval:.2f}",
     transform=panel.transAxes,
     ha='left', va='top', fontsize=6
 )
 
 sns.despine(ax=panel)
 panel.set_xlabel('Lapse rate')
-panel.set_ylabel('Delta - LL \n(bits/trial)')
+panel.set_ylabel('LL diff.\n(bits/trial)')
 panel.set_xlim(0, 0.3)
 
 # ###########################################################################################
@@ -146,11 +157,11 @@ panel.set_xlim(0, 0.3)
 
 panel = b2
 
-df_results = pd.read_csv(analysis_path+'/panel_b2_accuracy_by_choice_streak_history_and_delay.csv')
+df_results = _keep34(pd.read_csv(analysis_path+'/panel_b2_accuracy_by_choice_streak_history_and_delay_37_animals.csv'))  # 37 mice (orig: no _37_animals suffix, 33 mice)
 cmap = sns.diverging_palette(15, 250, s=100, l=60, n=len(df_results.loc[df_results.streak != 0].streak.unique()), center="dark")
 
-sns.lineplot(x='delays', y='accuracy_model', hue='streak', data=df_results,errorbar=('ci', 67), legend=False, ax=panel, palette=cmap)
-sns.lineplot(x='delays', y='accuracy_data', hue='streak', data=df_results, errorbar=('ci', 67), linestyle='', ax=panel,
+sns.lineplot(x='delays', y='accuracy_model', hue='streak', data=df_results,errorbar=('ci', 95), legend=False, ax=panel, palette=cmap)
+sns.lineplot(x='delays', y='accuracy_data', hue='streak', data=df_results, errorbar=('ci', 95), linestyle='', ax=panel,
              markeredgewidth=0.2, marker='o', err_style="bars", legend=False, palette=cmap)
 
 panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':', color='black')
@@ -177,6 +188,9 @@ panel.legend(handles=legend_elements, ncol=1, fontsize=6, bbox_to_anchor=(1, 1),
 new_df_real = pd.read_csv(analysis_path + '/panel_c_mouse_N27_10s_delay_behavioral_data.csv')
 new_df = pd.read_csv(analysis_path + '/panel_c_mouse_N27_10s_delay_HMM_model_predictions.csv')
 figureplot(new_df_real, new_df, c)
+for coll in c.collections:  # dotted 0.5 baseline in black
+    if coll.get_linestyle() and coll.get_linestyle()[0][1] is not None and len(coll.get_segments())==1:
+        coll.set_color('black'); coll.set_linewidth(1.3)
 
 # ###########################################################################################
 
@@ -185,7 +199,7 @@ figureplot(new_df_real, new_df, c)
 # #######################################################################################
 
 panel = d1
-df_results = pd.read_csv(analysis_path + '/panel_d_accuracy_and_repeat_bias_conditioned_on_previous_outcome.csv')
+df_results = _keep34(pd.read_csv(analysis_path + '/panel_d_accuracy_and_repeat_bias_conditioned_on_previous_outcome_37_animals.csv'))  # 37 mice, 10 s sessions only
 sns.lineplot(x='delays', y='accuracy_data', hue='after_correct',
              data=df_results.loc[df_results.after_correct != -1],
              markeredgewidth=0.2, ax=panel, marker='o', palette=['crimson', 'darkgreen'],
@@ -193,10 +207,12 @@ sns.lineplot(x='delays', y='accuracy_data', hue='after_correct',
 sns.lineplot(x='delays', y='accuracy_model', hue='after_correct',
              data=df_results.loc[df_results.after_correct != -1],
              ax=panel, marker='', palette=['crimson', 'darkgreen'], legend=False)
-panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':')
+panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':', color='black', linewidth=1.3)
 panel.set_xlabel("Delay (s)")
 panel.set_ylim(0.45, 1)
 panel.set_ylabel("Accuracy")
+panel.text(0.5, 0.9, 'After correct trial', transform=panel.transAxes, ha='center', fontsize=6.5, color='darkgreen')
+panel.text(0.5, 0.2, 'After incorrect trial', transform=panel.transAxes, ha='center', fontsize=6.5, color='crimson')
 
 panel = d2
 sns.lineplot(x='delays', y='repeat_data', data=df_results, marker='o', hue='after_correct',
@@ -204,11 +220,8 @@ sns.lineplot(x='delays', y='repeat_data', data=df_results, marker='o', hue='afte
              err_style="bars", linestyle='')
 sns.lineplot(x='delays', y='repeat_model', data=df_results, hue='after_correct',
              palette=['crimson', 'darkgreen'], ax=panel, legend=False)
-panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':')
+panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':', color='black', linewidth=1.3)
 panel.set_ylim(0.45, 1)
-legend_elements = [Line2D([0], [0], color='crimson', label='After incorrect'),
-                   Line2D([0], [0], color='darkgreen', label='After correct')]
-panel.legend(handles=legend_elements, fontsize=6, ncol=1).get_frame().set_linewidth(0.0)
 panel.set_xlabel("Delay (s)")
 panel.set_ylabel("Repeating bias")
 panel.locator_params(nbins=3)
@@ -220,7 +233,7 @@ panel.locator_params(nbins=3)
 # #######################################################################################
 
 panel = e1
-df_results = pd.read_csv(analysis_path + '/panel_e_accuracy_and_repeat_bias_conditioned_on_upcoming_outcome.csv')
+df_results = _keep34(pd.read_csv(analysis_path + '/panel_e_accuracy_and_repeat_bias_conditioned_on_upcoming_outcome_37_animals.csv'))  # 37 mice (orig: no _37_animals suffix, 33 mice)
 sns.lineplot(x='delays', y='accuracy_data', hue='previous_correct',
              data=df_results.loc[df_results.previous_correct != -1],
              markeredgewidth=0.2, ax=panel, marker='o', palette=['crimson', 'darkgreen'],
@@ -228,10 +241,12 @@ sns.lineplot(x='delays', y='accuracy_data', hue='previous_correct',
 sns.lineplot(x='delays', y='accuracy_model', hue='previous_correct',
              data=df_results.loc[df_results.previous_correct != -1],
              ax=panel, marker='', palette=['crimson', 'darkgreen'], legend=False)
-panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':')
+panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':', color='black', linewidth=1.3)
 panel.set_xlabel("Delay (s)")
 panel.set_ylim(0.45, 1)
 panel.set_ylabel("Accuracy")
+panel.text(0.5, 0.9, 'Before correct trial', transform=panel.transAxes, ha='center', fontsize=6.5, color='darkgreen')
+panel.text(0.5, 0.2, 'Before incorrect trial', transform=panel.transAxes, ha='center', fontsize=6.5, color='crimson')
 
 panel = e2
 sns.lineplot(x='delays', y='repeat_data', data=df_results, marker='o', hue='previous_correct',
@@ -239,11 +254,8 @@ sns.lineplot(x='delays', y='repeat_data', data=df_results, marker='o', hue='prev
              err_style="bars", linestyle='')
 sns.lineplot(x='delays', y='repeat_model', data=df_results, hue='previous_correct',
              palette=['crimson', 'darkgreen'], ax=panel, legend=False)
-panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':')
+panel.hlines(xmin=0, xmax=10, y=0.5, linestyles=':', color='black', linewidth=1.3)
 panel.set_ylim(0.45, 1)
-legend_elements = [Line2D([0], [0], color='crimson', label='Before incorrect trial'),
-                   Line2D([0], [0], color='darkgreen', label='Before correct trial')]
-panel.legend(handles=legend_elements, fontsize=6, ncol=1).get_frame().set_linewidth(0.0)
 panel.set_xlabel("Delay (s)")
 panel.set_ylabel("Repeating bias")
 panel.locator_params(nbins=3)
@@ -276,11 +288,12 @@ lower = corr.quantile(q=0.025, axis=1, numeric_only=True)
 upper = corr.quantile(q=0.975, axis=1, numeric_only=True)
 
 panel.plot(np.arange(1,len(corr)+1), mean, marker='', color=color)
-panel.hlines(y=0, xmin=0, xmax=25, linestyles=':')
-panel.set_xlabel('Trial indexes')
+panel.hlines(y=0, xmin=0, xmax=25, linestyles=':', color='black', linewidth=1.3)
+panel.set_xlabel('Trial lag')
 panel.set_xlim(0, 25)
-panel.text(10, 0.08, f"HMM", ha='left', va='top', fontsize=6, color='grey')
-panel.text(10, 0.07, f"Data", ha='left', va='top', fontsize=6, color='darkgreen')
+panel.text(14, 0.08, "HMM", ha='left', va='top', fontsize=7, color='grey')
+panel.text(14, 0.069, "Data", ha='left', va='top', fontsize=7, color='darkgreen')
+panel.set_title('Choice outcome', fontsize=6.5, pad=1)
 
 params, cov = curve_fit(exp_decay, np.arange(len(corr.mean(axis=1))), corr.mean(axis=1).values)
 print(params[1])
@@ -307,11 +320,12 @@ lower = corr.quantile(q=0.025, axis=1, numeric_only=True)
 upper = corr.quantile(q=0.975, axis=1, numeric_only=True)
 
 panel.plot(np.arange(1,len(corr)+1), mean, marker='', color=color)
-panel.hlines(y=0, xmin=0, xmax=25, linestyles=':', color='black')
-panel.set_xlabel('Trial indexes')
+panel.hlines(y=0, xmin=0, xmax=25, linestyles=':', color='black', linewidth=1.3)
+panel.set_xlabel('Trial lag')
 panel.set_xlim(0, 25)
-panel.text(10, 0.08, f"HMM", ha='left', va='top', fontsize=6, color='grey')
-panel.text(10, 0.07, f"Data", ha='left', va='top', fontsize=6, color='indigo')
+panel.text(14, 0.08, "HMM", ha='left', va='top', fontsize=7, color='grey')
+panel.text(14, 0.069, "Data", ha='left', va='top', fontsize=7, color='indigo')
+panel.set_title('Repetitions', fontsize=6.5, pad=1)
 
 params, cov = curve_fit(exp_decay, np.arange(len(corr.mean(axis=1))), corr.mean(axis=1).values)
 print(params[1])
@@ -322,8 +336,8 @@ print(params[1])
 # Panel H: HMM parameter values
 # #######################################################################################
 
-file_name = '/panel_h_HMM_fitted_parameters_all_animals'
-full_fit = pd.read_csv(analysis_path+file_name+'.csv', index_col=0)
+file_name = '/panel_h_HMM_fitted_parameters_37_animals'  # 37 mice (orig: panel_h_HMM_fitted_parameters_all_animals, 47 mice)
+full_fit = _keep34(pd.read_csv(analysis_path+file_name+'.csv', index_col=0))
 
 full_fit['const'] = 1
 full_fit = full_fit.loc[full_fit.delay == 10]
@@ -331,15 +345,15 @@ full_fit = full_fit.loc[full_fit.delay == 10]
 for regressor, panel, color in zip(['pi', 't11','t22'],[h, h, h], ['darkgreen','grey','grey']):
     if regressor == 'pi':
         xA = np.random.normal(0, 0.1, len(full_fit))
-        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False, alpha=0.7, size=5, zorder=2)
+        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False, alpha=0.7, s=MARKER_S, zorder=2)
 
     elif regressor == 't11':
         xA = np.random.normal(1, 0.1, len(full_fit))
-        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False,alpha=0.7, size=5, zorder=2)
+        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False,alpha=0.7, s=MARKER_S, zorder=2)
 
     elif regressor == 't22':
         xA = np.random.normal(2, 0.1, len(full_fit))
-        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False, alpha=0.7, size=5, zorder=2)
+        sns.scatterplot(x=xA,y=regressor,data=full_fit, ax=panel, color=color, legend=False, alpha=0.7, s=MARKER_S, zorder=2)
 
     if regressor == 'alfa':
         panel.set_xlabel('α')
@@ -360,10 +374,12 @@ for regressor, panel, color in zip(['pi', 't11','t22'],[h, h, h], ['darkgreen','
     panel.locator_params(nbins=3)
 
 plot = pd.DataFrame({'pi': full_fit['pi'], 't11': full_fit['t11'], 't22': full_fit['t22']})
-sns.violinplot(data=plot, palette=['darkgreen','grey','grey'], ax=panel, width=0.5, alpha=0.5, inner='box', linewidth=0, zorder=1)
-sns.violinplot(data=plot, palette=['darkgreen','grey','grey'], ax=panel, width=0.5, fill=False, zorder=0)
+sns.violinplot(data=plot, palette=['darkgreen','grey','grey'], ax=panel, width=0.5, alpha=VIOLIN_ALPHA_GREEN, inner=None, linewidth=0, zorder=1)
+sns.boxplot(data=plot, ax=panel, color='black', **BOXKW)
 # panel.set_xlabel(r'$\pi \quad t_{11} \quad t_{22}$')
 panel.set_xlim(-0.7, 2.7)
+panel.set_xticks([0, 1, 2], ['$\pi$', 'P(STM→STM)', 'P(RepL→RepL)'], fontsize=6)
+panel.set_ylabel('')
 
 # Show the figure
 sns.despine()
